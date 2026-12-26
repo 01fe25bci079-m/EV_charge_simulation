@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart EV Charging Station Allocation — Greedy Interval Partitioning</title>
+  <!-- Google Fonts for clean, modern academic typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Link to our custom soft-aesthetic stylesheet -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ===================================================================== -->
+  <!-- TOP NAVIGATION / HEADER BAR                                           -->
+  <!-- Shows project title, DAA algorithm tags, and C++ engine status badge  -->
+  <!-- ===================================================================== -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="logo-badge" aria-hidden="true">⚡</div>
+      <div>
+        <h1>Smart EV Charging Station Slot Allocation</h1>
+        <p class="subtitle">
+          Interactive DAA Visualization &bull; Greedy Interval Partitioning with Min-Heap
+        </p>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <span class="meta-pill">Time: &Theta;(n log n)</span>
+      <span class="meta-pill">Space: O(n)</span>
+      <!-- Dynamically updated by script.js when Node+C++ backend is detected -->
+      <span id="engineBadge" class="engine-pill standalone" title="Shows whether native C++ binary or browser mirror engine is active">
+        <span class="status-dot"></span>
+        <span id="engineText">Browser Engine (C++ Mirror)</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN DASHBOARD GRID                                                   -->
+  <!-- Left Column: Input Manager & Presets                                  -->
+  <!-- Right Column: Visual Simulation Stage, Min-Heap, C++ Sync & Metrics   -->
+  <!-- ===================================================================== -->
+  <main class="dashboard">
+    <!-- ==================== LEFT SIDEBAR: INPUT PANEL ==================== -->
+    <aside class="panel input-panel">
+      <div class="panel-header">
+        <h2>1. EV Charging Requests</h2>
+        <span id="requestCountBadge" class="count-badge">0 EVs</span>
+      </div>
+
+      <!-- Quick Scenario Preset Buttons for instant viva demonstrations -->
+      <div class="preset-section">
+        <label class="section-label">Quick Viva Presets</label>
+        <div class="preset-grid">
+          <button class="btn btn-soft" data-preset="mixed">Mixed Real-World</button>
+          <button class="btn btn-soft" data-preset="boundary">Back-to-Back (1 Stn)</button>
+          <button class="btn btn-soft" data-preset="peak">Peak Overlap (Worst)</button>
+          <button class="btn btn-soft" data-preset="random">Random 8 EVs</button>
+        </div>
+      </div>
+
+      <!-- Form to add a custom EV charging request -->
+      <form id="addRequestForm" class="add-form">
+        <label class="section-label">Add Custom EV Booking (Hours 0–24)</label>
+        <div class="form-row">
+          <div class="field">
+            <label for="evIdInput">EV ID</label>
+            <input type="text" id="evIdInput" placeholder="EV7" maxlength="10" required />
+          </div>
+          <div class="field">
+            <label for="startInput">Start</label>
+            <input type="number" id="startInput" min="0" max="23" step="1" placeholder="9" required />
+          </div>
+          <div class="field">
+            <label for="endInput">End</label>
+            <input type="number" id="endInput" min="1" max="24" step="1" placeholder="11" required />
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary full-width">+ Add Vehicle Request</button>
+        </div>
+        <p id="formError" class="error-text" hidden></p>
+      </form>
+
+      <!-- Scrollable list of current unsorted EV requests -->
+      <div class="request-list-wrapper">
+        <div class="list-header-row">
+          <label class="section-label">Pending Queue (Input Order)</label>
+          <button id="clearAllBtn" class="text-btn" type="button">Clear All</button>
+        </div>
+        <ul id="requestList" class="request-list">
+          <!-- Dynamically populated by script.js -->
+        </ul>
+      </div>
+    </aside>
+
+    <!-- =================== RIGHT WORKSPACE: VISUAL STAGE ================= -->
+    <section class="workspace">
+      <!-- TOP KPI SUMMARY METRICS STRIP -->
+      <div class="metrics-strip">
+        <div class="metric-card">
+          <span class="metric-label">Total EVs (n)</span>
+          <strong id="metricTotalEvs" class="metric-value">0</strong>
+        </div>
+        <div class="metric-card accent-sage">
+          <span class="metric-label">Min Stations Needed (k)</span>
+          <strong id="metricStations" class="metric-value">0</strong>
+        </div>
+        <div class="metric-card accent-blue">
+          <span class="metric-label">Station Reuses</span>
+          <strong id="metricReuses" class="metric-value">0</strong>
+        </div>
+        <div class="metric-card accent-lavender">
+          <span class="metric-label">Execution Time</span>
+          <strong id="metricRuntime" class="metric-value">0.00 ms</strong>
+        </div>
+      </div>
+
+      <!-- SIMULATION PLAYBACK CONTROL BAR -->
+      <div class="panel controls-bar">
+        <div class="playback-buttons">
+          <button id="playPauseBtn" class="btn btn-primary" type="button">&#9654; Play Simulation</button>
+          <button id="prevStepBtn" class="btn btn-outline" type="button" title="Previous Step">&#9664; Prev</button>
+          <button id="nextStepBtn" class="btn btn-outline" type="button" title="Next Step">Next &#9654;</button>
+          <button id="instantSolveBtn" class="btn btn-soft" type="button">Jump to Final</button>
+          <button id="resetSimBtn" class="btn btn-outline" type="button">Reset</button>
+        </div>
+
+        <div class="speed-control">
+          <label for="speedSlider">Speed</label>
+          <input type="range" id="speedSlider" min="300" max="2000" step="100" value="1100" />
+          <span id="stepCounter" class="step-pill">Step 0 / 0</span>
+        </div>
+      </div>
+
+      <!-- LIVE GREEDY DECISION EXPLANATION BANNER -->
+      <!-- Explains in plain English what the algorithm is doing right now -->
+      <div id="decisionBanner" class="decision-banner neutral">
+        <div class="decision-badge" id="decisionBadge">READY</div>
+        <div class="decision-text" id="decisionText">
+          Press <strong>Play Simulation</strong> or <strong>Next</strong> to watch Greedy Interval Partitioning sort EVs by arrival time and allocate stations using a Min-Heap.
+        </div>
+      </div>
+
+      <!-- NAVIGATION TABS: Switch between Main Visualizer, C++ Code, & Benchmarks -->
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-tab="visualizerTab">Timeline &amp; Min-Heap Visualizer</button>
+        <button class="tab-btn" data-tab="cppCodeTab">C++ Code Live Trace</button>
+        <button class="tab-btn" data-tab="benchmarkTab">Unit Tests &amp; Complexity Benchmark</button>
+      </div>
+
+      <!-- ================= TAB 1: TIMELINE + MIN-HEAP VISUALIZER ================= -->
+      <div id="visualizerTab" class="tab-content active">
+        <!-- Sorted EV Strip showing Step 1 (std::sort by arrival time) -->
+        <div class="panel sorted-strip-panel">
+          <div class="panel-header compact">
+            <h3>Step 1: Chronologically Sorted EVs (<code>std::sort</code> by Start Time)</h3>
+            <span class="hint-text">Green = Scheduled &bull; Highlighted = Current EV</span>
+          </div>
+          <div id="sortedChipsContainer" class="sorted-chips">
+            <!-- Dynamically populated sorted EV pills -->
+          </div>
+        </div>
+
+        <!-- Two-Column Visualization: Gantt Station Bays (Left) + Min-Heap Tree (Right) -->
+        <div class="visual-grid">
+          <!-- Gantt Chart Charging Hub Bays -->
+          <div class="panel timeline-panel">
+            <div class="panel-header compact">
+              <h3>Step 2: Live Charging Station Allocation Timeline</h3>
+              <div class="legend">
+                <span class="legend-item"><i class="dot new-dot"></i>New Station</span>
+                <span class="legend-item"><i class="dot reuse-dot"></i>Reused Station</span>
+              </div>
+            </div>
+
+            <!-- Horizontal Time Ruler (e.g., 08:00 to 18:00) -->
+            <div id="timeAxis" class="time-axis"></div>
+
+            <!-- Charging Station Rows (Gantt Bars animated smoothly) -->
+            <div id="stationBays" class="station-bays">
+              <div class="empty-state">
+                Charging bays will appear here as the Greedy algorithm assigns vehicles.
+              </div>
+            </div>
+          </div>
+
+          <!-- Min-Heap Priority Queue Visualizer -->
+          <div class="panel heap-panel">
+            <div class="panel-header compact">
+              <h3>Min-Heap (<code>priority_queue</code>)</h3>
+              <span class="hint-text">Top = Earliest Free</span>
+            </div>
+            <p class="heap-explainer">
+              Stores <code>(endTime, stationID)</code>. The root node always gives the earliest finishing station in <strong>O(1)</strong> time.
+            </p>
+            <!-- Visual Binary Heap Nodes Container -->
+            <div id="heapVisual" class="heap-visual">
+              <div class="empty-state small">Min-Heap is currently empty.</div>
+            </div>
+
+            <!-- Live Optimality Proof Box -->
+            <div class="proof-box">
+              <strong>Why is this Optimal?</strong>
+              <p id="proofText">
+                A new station is opened <em>only</em> when all existing stations are busy at the arriving EV's start time. Thus, total stations <strong>k</strong> equals the peak overlap depth <strong>d</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= TAB 2: LIVE SYNCED C++ SOURCE CODE ================= -->
+      <div id="cppCodeTab" class="tab-content">
+        <div class="panel code-panel">
+          <div class="panel-header compact">
+            <h3>Core C++17 Algorithm (<code>ev_scheduler.cpp</code>) — Live Step Sync</h3>
+            <span class="hint-text">Highlighted block matches the active animation step</span>
+          </div>
+          <pre class="cpp-code-block" id="cppCodeDisplay"><code id="cppCodeInner"></code></pre>
+        </div>
+      </div>
+
+      <!-- ============ TAB 3: UNIT TESTS & COMPLEXITY BENCHMARKS =============== -->
+      <div id="benchmarkTab" class="tab-content">
+        <div class="bench-grid">
+          <!-- Automated Unit Test Runner -->
+          <div class="panel">
+            <div class="panel-header compact">
+              <h3>Automated Unit Test Suite (7 Cases)</h3>
+              <button id="runUnitTestsBtn" class="btn btn-primary btn-sm" type="button">Run All 7 Tests</button>
+            </div>
+            <p class="hint-text" style="margin-bottom: 12px;">
+              Mirrors the exact 7 normal &amp; edge-case unit tests inside <code>ev_scheduler.cpp</code>.
+            </p>
+            <ul id="unitTestResults" class="test-results-list">
+              <li class="test-placeholder">Click "Run All 7 Tests" to verify all edge cases.</li>
+            </ul>
+          </div>
+
+          <!-- Live Empirical Benchmark Chart -->
+          <div class="panel">
+            <div class="panel-header compact">
+              <h3>Empirical Runtime vs. Input Size (n)</h3>
+              <button id="runBenchmarkBtn" class="btn btn-primary btn-sm" type="button">Run Benchmark</button>
+            </div>
+            <p class="hint-text" style="margin-bottom: 12px;">
+              Measures real execution time across growing dataset sizes to verify &Theta;(n log n) growth.
+            </p>
+            <canvas id="benchmarkCanvas" width="520" height="240"></canvas>
+            <table class="bench-table" id="benchmarkTable">
+              <thead>
+                <tr>
+                  <th>Input Size (n)</th>
+                  <th>Stations Used (k)</th>
+                  <th>Measured Time (ms)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colspan="3" class="muted-cell">Click "Run Benchmark" to generate live measurements.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- FOOTER: Brief Algorithm Recap for Quick Reference During Viva         -->
+  <!-- ===================================================================== -->
+  <footer class="app-footer">
+    <span>DAA Open-Ended Experiment &bull; Smart EV Charging Station Slot Allocation</span>
+    <span>Algorithm: Greedy Interval Partitioning (Sorting + Min-Heap) &bull; C++17 + Interactive Visualizer</span>
+  </footer>
+
+  <!-- Main simulation logic and visualization script -->
+  <script src="script.js"></script>
+</body>
+</html>
